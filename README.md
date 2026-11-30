@@ -324,6 +324,21 @@ training modes match the proposal's ablation:
 
 `refine_keypoints.py` applies a trained refiner to any keypoint directory.
 
+### Keypoint accuracy after refinement (PCK / NME)
+
+`score_refined_keypoints.py` scores Stage 1 keypoints with and without each refiner against the 100 hand-labeled
+WLASL frames, for clean and all 9 degraded conditions (error as a fraction of shoulder width, same protocol as the
+domain-gap check; labels are always from the clean frame):
+
+```
+python models/refinement/score_refined_keypoints.py --keypoint_root runs/pipeline/keypoints \
+    --refiner "+Temporal=runs/pipeline/refiner_synthetic/best.pt" \
+    --refiner "+Temporal & robust training=runs/pipeline/refiner_degraded/best.pt" \
+    --labels domain_gap/domain_gap_labels_*.json --out_dir runs/pipeline/refined_pck
+```
+
+It writes `refined_pck_nme.json` and `refined_pck_nme.md` (NME, PCK@0.1, PCK@0.2 per condition, plus NME per group).
+
 ## Stage 3 — sign recognition
 
 `models/recognition/` classifies a clip's (T, 73, 3) keypoint sequence into one of
