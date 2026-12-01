@@ -1,0 +1,228 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+
+
+\begin{document}
+
+\title{Keypoint Extraction for Sign Language Recognition:\\
+Learned Extractors and Temporal Refinement under Degraded Video}
+
+\author{\IEEEauthorblockN{Siva Surya Chandran, Sharan Lourduraj, Timothy Song, Rohil Utture, Sri Prajeet Villyal}
+\IEEEauthorblockA{DATA 255, Group 2\\
+San Jos\'e State University, San Jos\'e, CA, USA}}
+
+\maketitle
+
+\begin{abstract}
+Word-level sign language recognition is usually evaluated on clean video, and pose-based methods treat the keypoint extractor as a fixed, prebuilt tool. We study a three-stage pipeline in which the extractor is learned: a ResNet-50 heatmap network predicts 73 upper-body, mouth and hand keypoints (Stage~1), a Transformer refines them over a five-frame window (Stage~2), and a bidirectional GRU classifies the clip (Stage~3). We test it on WLASL100 under occlusion, motion blur and missing frames at three severities, and compare it with MediaPipe, RTMW, and a raw-frame CNN, using PCK and NME for keypoints and top-1 accuracy for signs. Stage~1 reaches 95.2\% PCK@0.1 on COCO-WholeBody validation. A refiner trained on keypoints from really degraded frames lowers the mean NME over nine degraded conditions from 0.215 to 0.101, all of it on missing frames, and raises top-1 by 5.6 points (95\% interval 3.9 to 7.4). RTMW, trained on more data, remains the strongest extractor.
+\end{abstract}
+
+\begin{IEEEkeywords}
+sign language recognition, keypoint extraction, robustness, WLASL, PCK, NME
+\end{IEEEkeywords}
+
+\section{Introduction}
+Sign language recognition is a problem of computer vision for accessibility: given a short video, decide which word is being signed. It is hard for three reasons. Video is high-dimensional, and the meaning is spread over the hands, the mouth and the body together. Many signs differ only in small details that a single frame often cannot show. And real video is imperfect: hands are occluded, motion blurs the image, and frames are dropped.
+
+Pose-based recognizers address the first difficulty by classifying a few dozen keypoints instead of pixels, but they inherit the second and third: the keypoints come from a fixed, prebuilt extractor, and results are reported on clean video. We ask whether a keypoint extractor that we train ourselves, followed by a temporal refiner trained on keypoints from degraded frames, makes recognition more robust.
+
+Our contributions are: (i) a learned 73-point extractor that includes the mouth, evaluated with PCK and NME on COCO-WholeBody and on 100 hand-labeled signing frames; (ii) a controlled degradation protocol applied identically to every model; (iii) a Stage~2 refiner trained on keypoints from really degraded frames, with its effect on keypoint accuracy measured directly; and (iv) a comparison with MediaPipe, RTMW and a raw-frame CNN under the same recipe, with five seeds and paired bootstrap intervals.
+
+\section{Related Work}
+\textbf{Sign language recognition.} The WLASL benchmark~\cite{li2020wlasl} compares four word-level baselines on its 100-word subset: VGG-GRU (ImageNet-pretrained VGG16 features and a two-layer GRU) at 25.97\% top-1, Pose-GRU at 46.51\%, Pose-TGCN at 55.43\%, and I3D~\cite{carreira2017i3d} at 65.89\%. Pose-GRU and Pose-TGCN take 55 two-dimensional OpenPose~\cite{cao2021openpose} keypoints (13 upper-body joints and 21 per hand). Neither the extractor nor the mouth is part of what these models learn.
+
+\textbf{Keypoint estimation.} Heatmap networks with a deconvolution head~\cite{xiao2018simple} are the standard simple design. COCO-WholeBody~\cite{jin2020wholebody} adds 133 whole-body keypoints, including the face and both hands, to COCO. RTMPose and its whole-body variant RTMW~\cite{jiang2023rtmpose,jiang2024rtmw} are strong real-time estimators trained on large mixtures of datasets. MediaPipe~\cite{lugaresi2019mediapipe} provides pose, face and hand landmarks per frame.
+
+\textbf{Missing keypoints.} Roh et~al.~\cite{roh2024preprocessing} reconstruct undetected MediaPipe keypoints by interpolation before sign recognition. We use a linear interpolation baseline in this spirit, without training.
+
+\textbf{Gap.} Prior work does not train the extractor for signing, does not repair keypoints with a model trained on really degraded video, and rarely measures keypoint accuracy and sign accuracy side by side under controlled damage.
+
+\section{Method}
+\subsection{Overview}
+Fig.~\ref{fig:pipeline} shows the pipeline. A clip is sampled to 16 evenly spaced frames of $224\times224$ pixels. Stage~1 maps each frame to 73 keypoints with scores, Stage~2 refines the sequence, and Stage~3 predicts one of 100 words. Each stage is trained on its own.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=0.28cm, every node/.style={font=\scriptsize},
+box/.style={draw, rounded corners=1pt, minimum height=0.95cm, text width=1.15cm, align=center, inner sep=2pt},
+arr/.style={-{Stealth[length=1.6mm]}, thick}]
+\node[box] (a) {16 frames};
+\node[box, right=of a, fill=gray!15] (b) {Stage 1\\extractor\\73 pts};
+\node[box, right=of b, fill=gray!15] (c) {Stage 2\\refiner\\5-frame window};
+\node[box, right=of c, fill=gray!15] (d) {Stage 3\\bi-GRU};
+\node[box, right=of d] (e) {1 of 100 words};
+\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+\end{tikzpicture}
+\caption{The three-stage pipeline. Degradations are applied to the frames before Stage~1.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Stage 1: keypoint extractor}
+An ImageNet-initialized ResNet-50 backbone is followed by three deconvolution layers and a $1\times1$ convolution that outputs one heatmap per keypoint at stride 4~\cite{xiao2018simple,he2016resnet}. The deconvolution head is trained from scratch. We predict 73 of the 133 COCO-WholeBody points: 11 upper-body points (nose, eyes, ears, shoulders, elbows, wrists), 20 mouth points (iBUG 48--67), and 21 points for each hand. The model takes a $256\times192$ person crop and is trained on COCO-WholeBody \texttt{train2017} for 140 epochs with Gaussian heatmap targets ($\sigma=2$), a visibility-weighted mean squared error, and scale, rotation and flip augmentation. Coordinates and a confidence score come from the heatmap maximum.
+
+\subsection{Controlled degradation}
+Degradations are applied to the frames before Stage~1, with the same seeded damage for every model (Table~\ref{tab:degrade}). \emph{Occlusion} places a gray square over one hand for the whole clip, centered on that wrist taken from the clean Stage~1 run. \emph{Blur} applies linear motion blur at a random angle per frame. \emph{Missing} replaces frames by black. At least one frame always stays clean. Together with the clean condition this gives 10 conditions.
+
+\begin{table}[t]
+\caption{Degradation severities.}
+\label{tab:degrade}
+\centering\small
+\begin{tabular}{lccc}
+\toprule
+ & Mild & Moderate & Severe\\
+\midrule
+Frames hit & 25\% & 50\% & 75\%\\
+Occluder side (of frame) & 20\% & 25\% & 30\%\\
+Blur kernel (px) & 7 & 13 & 21\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Stage 2: temporal refiner}
+For frame $t$, the refiner takes the keypoints of frames $t-2,\dots,t+2$ (73 points with $x$, $y$ and score), embeds each frame, and applies a two-layer Transformer encoder (hidden size 256, 4 heads). It outputs a coordinate correction added to the center frame's input and a new confidence score. The target is always Stage~1's output on the \emph{clean} frame. Target points with score $\ge 0.2$ carry full weight in an L1 loss and the rest carry weight 0.1; with weight zero, untrusted points drifted by about 75 px and degraded the classifier input. We train two refiners for 40 epochs. \emph{+Temporal} sees clean keypoints corrupted in keypoint space (random point and frame dropout, jitter), so it has no robustness training from images. \emph{Proposed} sees the keypoints Stage~1 produces on really degraded frames (all nine conditions).
+
+\subsection{Stage 3: sign classifier}
+Each frame's $73\times3$ values are embedded by a linear layer, layer normalization and ReLU, then passed through a two-layer bidirectional GRU (hidden size 128, dropout 0.3). Mean and max pooling over time feed a linear layer over 100 classes. We train for 150 epochs (learning rate $10^{-3}$, weight decay $10^{-4}$) and keep the checkpoint with the best validation top-1. All classifiers are trained on clean-condition keypoints only.
+
+\subsection{Compared models}
+\textbf{Frame-only}: Stage~3 on Stage~1 keypoints. \textbf{+Interpolation}: low-confidence frames (score $<0.2$) are linearly interpolated from trusted frames, with no training. \textbf{+Temporal} and \textbf{Proposed}: Stage~3 on keypoints refined by the two refiners. \textbf{Raw-frame CNN}: an ImageNet ResNet-18 on every frame followed by the same GRU head, trained on clean frames. \textbf{MediaPipe} and \textbf{RTMW}~\cite{lugaresi2019mediapipe,jiang2024rtmw} replace Stage~1: their outputs are mapped to our 73-point layout, undetected points get score 0 and position $(0,0)$, and the same Stage~3 recipe is trained on their clean keypoints. RTMW (\texttt{rtmw-dw-x-l}) stands in for OpenPose, which is hard to install on current CUDA; its weights were trained on a larger mixture of datasets than ours, so the comparison is not architecture for architecture.
+
+\section{Experimental Setup}
+\textbf{Data.} WLASL100 has 2{,}038 clips of 100 words with the official split of 1{,}442 train, 338 validation and 258 test clips. Stage~1 is trained on COCO-WholeBody \texttt{train2017} and evaluated on \texttt{val2017} (3{,}545 person instances). To measure keypoint accuracy on signing footage, we hand-labeled 19 points (nose, shoulders, elbows, wrists, four mouth points, four fingertips per hand) on the middle frame of 100 test clips chosen round-robin across signers; 90 frames were scored (8 lacked both shoulder labels and 2 were unlabeled).
+
+\textbf{Keypoint metrics.} For a labeled point with prediction $\hat p$ and truth $p$, the normalized error is $e=\lVert\hat p-p\rVert_2/s$, where $s$ is the longer side of the person box on COCO and the labeled shoulder width on WLASL. With $N$ labeled points,
+\begin{equation}
+\mathrm{PCK@}\alpha=\frac1N\sum_{i=1}^{N}\mathbb{1}[e_i<\alpha],\qquad
+\mathrm{NME}=\frac1N\sum_{i=1}^{N}e_i .
+\end{equation}
+PCK is a hit rate at tolerance $\alpha$ (higher is better); NME is the mean error (lower is better). An undetected point counts as a miss. For the refined keypoints, the ground truth is always the label on the clean frame.
+
+\textbf{Sign metrics and statistics.} We report top-1, top-5 and macro-F1 on the test clips, mean and standard deviation over five seeds (seeds vary Stages~2--3 and the raw-frame model; Stage~1 and the third-party extractors are single fixed models). Paired differences use a bootstrap over the 258 clips with 10{,}000 resamples. One test clip is about 0.4 points, so differences of a point or two are noise.
+
+\section{Results}
+\subsection{Keypoint accuracy}
+Table~\ref{tab:kp} compares extractors. On COCO validation Stage~1 reaches 95.2\% PCK@0.1 (upper body 95.1, mouth 99.2, left hand 93.6, right hand 93.3). RTMW is somewhat better on both tests, and MediaPipe is far behind on COCO. Part of that gap is the protocol: COCO person crops contain small hands that MediaPipe often fails to detect, and a miss counts as an error; on signer-centered frames it is much closer (PCK@0.2 95.4\%). VGG-GRU and I3D output no keypoints, and the WLASL paper reports no PCK or NME for its OpenPose keypoints, so those baselines are compared on top-1 only.
+
+\begin{table}[t]
+\caption{Keypoint accuracy. COCO: 3{,}545 people, error over box side. WLASL: 90 hand-labeled frames, error over shoulder width.}
+\label{tab:kp}
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{COCO val} & \multicolumn{3}{c}{WLASL labeled}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+ & PCK@.05 & PCK@.1 & NME & PCK@.1 & PCK@.2 & NME\\
+\midrule
+RTMW & 92.2 & 96.5 & 0.025 & 77.3 & 99.0 & 0.063\\
+Stage 1 (ours) & 90.4 & 95.2 & 0.030 & 71.7 & 97.6 & 0.074\\
+MediaPipe & 41.8 & 46.2 & 0.404 & 66.1 & 95.4 & 0.127\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Does refinement improve keypoints?}
+Table~\ref{tab:refined} scores the same 90 labeled frames after damaging the clip, running Stage~1, and optionally refining. The Proposed refiner changes nothing on clean frames, blur or occlusion, but repairs missing frames: the mean NME over the nine degraded conditions falls from 0.215 to 0.101 and PCK@0.2 rises from 78.7\% to 91.9\%; at mild missing-frame damage PCK@0.2 returns to 94.8\%, near the clean 97.6\%. The refiner trained on synthetic keypoint noise (+Temporal) is within 0.002 NME of Stage~1 in every condition. The gain is therefore tied to training on keypoints from really degraded frames. These numbers come from one refiner checkpoint set (the seed is not recorded in the checkpoint; the training default is 0), without error bars. Because missing-frame damage hits 25--75\% of frames, the labeled frame is only sometimes blacked out, so the table mixes repaired and untouched frames.
+
+\begin{table}[t]
+\caption{Stage~1 keypoints before and after the Proposed refiner (90 labeled WLASL frames; severe unless noted).}
+\label{tab:refined}
+\centering\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{NME} & \multicolumn{2}{c}{PCK@0.2 (\%)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Condition & Stage 1 & + refiner & Stage 1 & + refiner\\
+\midrule
+Clean & 0.074 & 0.074 & 97.6 & 97.6\\
+Occlusion & 0.110 & 0.110 & 89.5 & 89.5\\
+Blur & 0.099 & 0.099 & 92.3 & 92.2\\
+Missing, mild & 0.261 & 0.088 & 73.0 & 94.8\\
+Missing, moderate & 0.518 & 0.109 & 42.2 & 90.3\\
+Missing & 0.624 & 0.183 & 26.7 & 75.3\\
+\midrule
+Mean of 9 degraded & 0.215 & 0.101 & 78.7 & 91.9\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Sign recognition under degradation}
+Table~\ref{tab:top1} and Fig.~\ref{fig:bars} give top-1 accuracy. With the same untuned Stage~3, RTMW is the strongest extractor (53.8 clean, 43.9 degraded mean), ahead of our Stage~1 Frame-only model (49.5, 36.6) and far ahead of MediaPipe (37.0, 23.6). Keypoint accuracy and sign accuracy order the extractors the same way, but not in proportion: MediaPipe's 49-point deficit in COCO PCK@0.1 costs 12.5 points of clean top-1.
+
+The Proposed pipeline adds 5.6 points to Frame-only on the degraded mean (95\% bootstrap interval $+3.9$ to $+7.4$), $+15.7$ ($+11.6$ to $+19.8$) at severe missing frames, $+8.5$ at severe blur and $+4.7$ at severe occlusion, and is level with it on clean clips ($-0.6$, interval $-2.8$ to $+1.6$). The synthetic-noise refiner does not help (34.6 versus 36.6). Interpolation helps only with missing frames and costs about 3 points on clean clips. The raw-frame CNN is below the keypoint models on clean clips (39.0), and its drop from clean to degraded (9.1) is smaller than Frame-only's (12.9) but larger than Proposed's (6.6).
+
+Against RTMW, Proposed is not distinguishable on the degraded mean (RTMW minus Proposed $+1.7$, interval $-1.0$ to $+4.4$), is ahead at severe missing frames (29.5 versus 23.7; RTMW minus Proposed $-5.7$, interval $-9.8$ to $-1.6$) and behind on clean clips (48.8 versus 53.8). This compares a pipeline with a refiner to an extractor without one; the like-for-like extractor comparison is Frame-only against MediaPipe and RTMW.
+
+\begin{table*}[t]
+\caption{Top-1 accuracy (\%) on the 258 WLASL100 test clips, mean $\pm$ std over 5 seeds, untuned Stage~3. Best per column in bold (ties within std not marked). Mean of 9 = mean over the nine degraded conditions.}
+\label{tab:top1}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc}
+\toprule
+Model & Clean & Occl.\ severe & Blur severe & Miss.\ moderate & Miss.\ severe & Mean of 9\\
+\midrule
+Frame-only (Stage 1) & 49.5 $\pm$ 1.3 & 31.7 $\pm$ 0.8 & 31.5 $\pm$ 2.1 & 31.7 $\pm$ 3.3 & 13.8 $\pm$ 3.1 & 36.6 $\pm$ 1.3\\
++Interpolation & 46.7 $\pm$ 1.5 & 31.7 $\pm$ 2.2 & 29.8 $\pm$ 1.4 & 36.4 $\pm$ 1.4 & 25.0 $\pm$ 2.0 & 37.5 $\pm$ 1.4\\
++Temporal (synthetic) & 46.4 $\pm$ 1.5 & 29.8 $\pm$ 1.2 & 32.6 $\pm$ 0.8 & 28.2 $\pm$ 4.5 & 12.4 $\pm$ 2.5 & 34.6 $\pm$ 1.0\\
+Proposed (Stage 1 + refiner) & 48.8 $\pm$ 2.6 & 36.4 $\pm$ 1.3 & \textbf{40.0 $\pm$ 1.2} & \textbf{42.8 $\pm$ 1.9} & \textbf{29.5 $\pm$ 2.2} & 42.2 $\pm$ 1.7\\
+Raw-frame CNN & 39.0 $\pm$ 1.6 & 23.4 $\pm$ 3.1 & 16.9 $\pm$ 3.5 & 32.6 $\pm$ 1.1 & 20.5 $\pm$ 0.9 & 29.9 $\pm$ 1.2\\
+MediaPipe & 37.0 $\pm$ 3.1 & 19.7 $\pm$ 1.6 & 8.4 $\pm$ 0.5 & 24.8 $\pm$ 2.2 & 13.7 $\pm$ 1.3 & 23.6 $\pm$ 0.7\\
+RTMW & \textbf{53.8 $\pm$ 2.1} & \textbf{37.9 $\pm$ 2.3} & 37.4 $\pm$ 2.8 & 41.4 $\pm$ 3.2 & 23.7 $\pm$ 3.8 & \textbf{43.9 $\pm$ 1.8}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+ ybar, bar width=5pt, width=\columnwidth, height=4.6cm,
+ symbolic x coords={Frame,Interp,Temporal,Proposed,Raw,MediaPipe,RTMW},
+ xtick=data, x tick label style={font=\tiny, rotate=25, anchor=east},
+ ylabel={Top-1 (\%)}, ylabel style={font=\scriptsize}, yticklabel style={font=\scriptsize},
+ ymin=0, ymax=60, legend style={font=\tiny, at={(0.5,1.03)}, anchor=south, legend columns=2},
+ enlarge x limits=0.08, ymajorgrids, grid style={gray!25}]
+\addplot[fill=gray!55, draw=none] coordinates {(Frame,49.5) (Interp,46.7) (Temporal,46.4) (Proposed,48.8) (Raw,39.0) (MediaPipe,37.0) (RTMW,53.8)};
+\addplot[fill=orange!80!black, draw=none] coordinates {(Frame,36.6) (Interp,37.5) (Temporal,34.6) (Proposed,42.2) (Raw,29.9) (MediaPipe,23.6) (RTMW,43.9)};
+\legend{Clean, Mean of 9 degraded}
+\end{axis}
+\end{tikzpicture}
+\caption{Top-1 accuracy on clean clips and the mean over nine degraded conditions.}
+\label{fig:bars}
+\end{figure}
+
+\subsection{Effect of tuning the classifier}
+The main tables use one untuned Stage~3 for every extractor. We also tuned hidden size ($\{128,256\}$), dropout ($\{0.3,0.5\}$) and learning rate ($\{10^{-3},3\times10^{-4}\}$) on validation data for Frame-only, RTMW and MediaPipe (learning rate $3\times10^{-4}$ won for all three). Clean top-1 rises to 59.6 for Frame-only, 62.2 for RTMW and 51.6 for MediaPipe, and the degraded mean to 44.1, 49.2 and 32.0, so every extractor improves and the order does not change. The refiner pipeline was not tuned. The claim we can make is therefore that the refiner helps Stage~1 under the same untuned recipe, not that it matches a tuned RTMW: tuned Frame-only (44.1) is already above the untuned Proposed pipeline (42.2). Tuning did not help under severe missing frames (Frame-only 14.7, RTMW 18.1, against 29.5 for untuned Proposed).
+
+\section{Limitations}
+(1) Stage~1 is one trained model, so its own run-to-run variation is unmeasured, and the third-party extractors are fixed. (2) The test set has 258 clips, and 98\% of test clips come from signers also present in training, because the official splits are not signer-disjoint. (3) Degradations are synthetic (gray squares, linear blur, black frames). (4) The keypoint-accuracy test covers 90 hand-labeled frames; the refined-keypoint numbers come from one checkpoint set. (5) Its top-1 gains under blur and occlusion are not explained by keypoint positions on the labeled frame (Table~\ref{tab:refined}); possible causes, such as the refiner's re-estimated confidence scores, are untested. (6) RTMW stands in for OpenPose, and the published baselines use different training setups, so the comparison with them is indicative only.
+
+\section{Conclusion}
+A keypoint extractor trained for signing reaches 95.2\% PCK@0.1 on COCO-WholeBody and is competitive with a stronger off-the-shelf model, while keypoint accuracy and sign accuracy rank the extractors consistently. A Stage~2 refiner trained on keypoints from really degraded frames repairs missing-frame damage (mean NME $0.215\to0.101$) and improves top-1 by 5.6 points on the degraded mean, whereas a refiner trained on synthetic noise does not. RTMW is the strongest extractor in our comparison, and classifier tuning lifts every extractor without changing the order. Open questions are why the refiner helps under blur and occlusion without moving the keypoints, whether it also helps a stronger extractor such as RTMW, and how results change on a signer-disjoint split. Code and result tables are at \url{https://github.com/Sharanjoo/ASL_Project}.
+
+\begin{thebibliography}{99}
+\bibitem{li2020wlasl} D.~Li, C.~Rodriguez Opazo, X.~Yu, and H.~Li, ``Word-level deep sign language recognition from video: A new large-scale dataset and methods comparison,'' in \emph{Proc. IEEE/CVF Winter Conf. Applications of Computer Vision (WACV)}, 2020, pp. 1459--1469.
+\bibitem{carreira2017i3d} J.~Carreira and A.~Zisserman, ``Quo vadis, action recognition? A new model and the Kinetics dataset,'' in \emph{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2017, pp. 6299--6308.
+\bibitem{cao2021openpose} Z.~Cao, G.~Hidalgo, T.~Simon, S.-E.~Wei, and Y.~Sheikh, ``OpenPose: Realtime multi-person 2D pose estimation using part affinity fields,'' \emph{IEEE Trans. Pattern Analysis and Machine Intelligence}, vol.~43, no.~1, pp. 172--186, 2021.
+\bibitem{xiao2018simple} B.~Xiao, H.~Wu, and Y.~Wei, ``Simple baselines for human pose estimation and tracking,'' in \emph{Proc. European Conf. Computer Vision (ECCV)}, 2018, pp. 466--481.
+\bibitem{jin2020wholebody} S.~Jin \emph{et~al.}, ``Whole-body human pose estimation in the wild,'' in \emph{Proc. European Conf. Computer Vision (ECCV)}, 2020, arXiv:2007.11858.
+\bibitem{jiang2023rtmpose} T.~Jiang \emph{et~al.}, ``RTMPose: Real-time multi-person pose estimation based on MMPose,'' arXiv:2303.07399, 2023.
+\bibitem{jiang2024rtmw} T.~Jiang, X.~Xie, and Y.~Li, ``RTMW: Real-time multi-person 2D and 3D whole-body pose estimation,'' arXiv:2407.08634, 2024.
+\bibitem{lugaresi2019mediapipe} C.~Lugaresi \emph{et~al.}, ``MediaPipe: A framework for building perception pipelines,'' arXiv:1906.08172, 2019.
+\bibitem{roh2024preprocessing} K.~Roh, H.~Lee, E.~J.~Hwang, S.~Cho, and J.~C.~Park, ``Preprocessing Mediapipe keypoints with keypoint reconstruction and anchors for isolated sign language recognition,'' in \emph{Proc. LREC-COLING 2024 Workshop on the Representation and Processing of Sign Languages}, 2024, pp. 323--334.
+\bibitem{he2016resnet} K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Deep residual learning for image recognition,'' in \emph{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2016, pp. 770--778.
+\end{thebibliography}
+
+\end{document}
