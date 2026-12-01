@@ -26,3 +26,12 @@ Rebuild the deck (needs Node with `pptxgenjs` and `jszip` on `NODE_PATH`):
 ```bash
 node report/build_midsem_deck.js
 ```
+
+Rebuild the final deck (10-minute talk; uses `baselines/robustness_mean_std_all_top1.csv` and `refined/refined_pck_nme.json`):
+
+```bash
+npm install --prefix runs/tools pptxgenjs jszip
+NODE_PATH=runs/tools/node_modules node report/build_final_deck.js
+```
+
+`refined/` holds PCK/NME of Stage 1 keypoints before and after the Stage 2 refiners (`models/refinement/score_refined_keypoints.py`).

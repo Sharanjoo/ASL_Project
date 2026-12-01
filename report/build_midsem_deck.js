@@ -1,14 +1,29 @@
 // Builds report/midsem_deck.pptx from report/results/robustness_mean_std_top1.csv (see report/results/README.md to regenerate it).
 // 7-minute talk: 9 main slides (~45 s each) following the course rubric, then backup slides.
-//   node report/build_midsem_deck.js     (NODE_PATH must contain pptxgenjs and jszip: runs/tools/node_modules)
+//   node report/build_midsem_deck.js     (NODE_PATH must contain pptxgenjs and jszip, e.g. npm install --prefix runs/tools pptxgenjs jszip, then NODE_PATH=runs/tools/node_modules;
+//    DECK_OUT=<file> writes somewhere other than report/midsem_deck.pptx; PPTX_SKILL_DIR points at the Claude pptx skill folder)
 const fs = require("fs");
 const path = require("path");
 const pptxgen = require("pptxgenjs");
-const SKILL = "C:/Users/018362708/AppData/Roaming/Claude/local-agent-mode-sessions/skills-plugin/49c0dff6-0780-4ed6-8975-28802634a0a9/9eb4af96-f27f-46f2-8fe2-a5723bba384a/skills/pptx";
-const { applyTheme } = require(SKILL + "/scripts/apply_theme.js");
+// apply_theme.js ships with the Claude pptx skill. Set PPTX_SKILL_DIR to its folder, or let this find it under %APPDATA%/Claude.
+function findSkillDir() {
+  if (process.env.PPTX_SKILL_DIR) return process.env.PPTX_SKILL_DIR;
+  const base = path.join(process.env.APPDATA || path.join(require("os").homedir(), "AppData", "Roaming"), "Claude", "local-agent-mode-sessions", "skills-plugin");
+  const walk = (dir, depth) => {
+    if (depth > 5 || !fs.existsSync(dir)) return null;
+    if (fs.existsSync(path.join(dir, "scripts", "apply_theme.js")) && path.basename(dir) === "pptx") return dir;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.isDirectory()) { const hit = walk(path.join(dir, e.name), depth + 1); if (hit) return hit; }
+    }
+    return null;
+  };
+  return walk(base, 0);
+}
+const SKILL = findSkillDir();
+const applyTheme = SKILL ? require(path.join(SKILL, "scripts", "apply_theme.js")).applyTheme : null;
 
 const ROOT = path.resolve(__dirname, "..");
-const OUT = path.join(__dirname, "midsem_deck.pptx");
+const OUT = process.env.DECK_OUT || path.join(__dirname, "midsem_deck.pptx");
 
 // ---------- data ----------
 const csv = fs.readFileSync(path.join(ROOT, "report/results/robustness_mean_std_top1.csv"), "utf8").trim().split(/\r?\n/).slice(1);
@@ -401,6 +416,7 @@ backupTable(); backupLimits(); backupConfusion(); backupStage1();
 
 (async () => {
   await pres.writeFile({ fileName: OUT });
-  await applyTheme(OUT, THEME);
+  if (applyTheme) await applyTheme(OUT, THEME);
+  else console.warn("apply_theme.js not found (set PPTX_SKILL_DIR): wrote the deck without the theme file applied");
   console.log("wrote", OUT, "| raw-frame seeds:", rawN);
 })();
