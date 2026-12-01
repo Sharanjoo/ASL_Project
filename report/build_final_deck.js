@@ -301,10 +301,10 @@ function archSlide() {
   const hot = { fill: { color: "FDF0DA" }, bold: true };
   s.addTable([
     [hh("Model"), hh("Input"), hh("Features / keypoints"), hh("Temporal model"), hh("Top-1", { align: "center" })],
-    [d("VGG-GRU", { bold: true }), d("RGB frames"), d("VGG CNN features"), d("GRU"), d("26.0", { align: "center" })],
-    [d("I3D", { bold: true }), d("RGB clip"), d("3D CNN (Inflated Inception)"), d("3D convolutions"), d("65.9", { align: "center" })],
-    [d("Pose-GRU", { bold: true }), d("55 OpenPose points"), d("Fixed OpenPose"), d("GRU"), d("46.5", { align: "center" })],
-    [d("Pose-TGCN", { bold: true }), d("55 OpenPose points"), d("Fixed OpenPose"), d("Temporal graph conv."), d("55.4", { align: "center" })],
+    [d("VGG-GRU", { bold: true }), d("RGB frames"), d("VGG16 (ImageNet) features"), d("2-layer GRU"), d("26.0", { align: "center" })],
+    [d("I3D", { bold: true }), d("RGB clip"), d("Inflated 3D ConvNet (Inception)"), d("3D convolutions"), d("65.9", { align: "center" })],
+    [d("Pose-GRU", { bold: true }), d("55 OpenPose points"), d("Fixed OpenPose"), d("2-layer GRU"), d("46.5", { align: "center" })],
+    [d("Pose-TGCN", { bold: true }), d("55 OpenPose points"), d("Fixed OpenPose"), d("Graph convolutions"), d("55.4", { align: "center" })],
     [d("Ours", { ...hot }), d("RGB frames", hot), d("Learned ResNet-50 heatmap extractor, 73 points incl. mouth", hot), d("Transformer refiner, then bi-GRU", hot), d(`${g("clean", "Frame-only").mean.toFixed(1)} clean`, { ...hot, align: "center" })],
   ], { x: 0.5, y: 1.3, w: 9, colW: [1.3, 1.7, 3.0, 1.9, 1.1], rowH: [0.4, 0.4, 0.4, 0.4, 0.4, 0.75], border: { type: "solid", pt: 0.75, color: "D3DCDD" }, valign: "middle", margin: [0, 0.1, 0, 0.1], objectName: "Architecture table" });
   const pts = [
@@ -315,7 +315,7 @@ function archSlide() {
   s.addText(pts.flatMap(([a, b], i) => [{ text: a, options: { bold: true } }, { text: b, options: { breakLine: i < pts.length - 1 } }]),
     { x: 0.5, y: 4.15, w: 9, h: 0.75, fontSize: 13, color: C.text1, valign: "top", paraSpaceAfter: 2, margin: 0, isTextBox: true, objectName: "Differences list" });
   note(s, "Published numbers: Li et al., WACV 2020. Ours: mean of 5 seeds; setups differ, so the comparison is indicative.", 4.95, "Table note");
-  s.addNotes("(~55 s) Professor's comment: what differs from the baselines? VGG-GRU and I3D work on raw frames; Pose-GRU and Pose-TGCN take 55 OpenPose keypoints from a fixed, prebuilt extractor. Ours is a pipeline: a ResNet-50 heatmap extractor that we train (73 points including the mouth), a Transformer refiner over a 5-frame window trained on keypoints from degraded frames, and a bi-GRU classifier. Because we train the extractor, we can measure its keypoint accuracy with PCK and NME, and we can test it under damage. Published top-1 from the WLASL paper; our number is a keypoint-only model with a different training setup, so it is indicative. CHECK the baseline architecture details against the WLASL paper before presenting; they were written from memory.");
+  s.addNotes("(~55 s) Professor's comment: what differs from the baselines? VGG-GRU and I3D work on raw frames; Pose-GRU and Pose-TGCN take 55 OpenPose keypoints from a fixed, prebuilt extractor. Ours is a pipeline: a ResNet-50 heatmap extractor that we train (73 points including the mouth), a Transformer refiner over a 5-frame window trained on keypoints from degraded frames, and a bi-GRU classifier. Because we train the extractor, we can measure its keypoint accuracy with PCK and NME, and we can test it under damage. Published top-1 from the WLASL paper; our number is a keypoint-only model with a different training setup, so it is indicative. Baseline details checked against Li et al., WACV 2020 (arXiv 1910.11006): VGG16 (ImageNet) + 2-layer GRU; I3D inflated Inception, ImageNet then Kinetics; Pose-GRU and Pose-TGCN use 55 OpenPose keypoints (13 upper body + 21 per hand), Pose-TGCN being residual graph convolutions over the keypoints with average pooling over time.");
 }
 
 // ===== 9. Keypoint accuracy vs other extractors (professor comment 3) =====
