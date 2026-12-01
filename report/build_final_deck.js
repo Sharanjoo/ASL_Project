@@ -224,11 +224,11 @@ function pipelineSlide() {
   });
   s.addText("Progress on Stage 1", { x: 0.5, y: 3.1, w: 5, h: 0.3, fontSize: 16, bold: true, color: C.text2, margin: 0, isTextBox: true, objectName: "Progress heading" });
   stat(s, 0.5, 3.45, 2.85, 1.5, "95.2%", "PCK@0.1 on COCO val", C.background2, "COCO stat");
-  stat(s, 3.55, 3.45, 2.85, 1.5, "97.6%", "PCK@0.2 on 100 hand-labeled WLASL frames", C.background2, "WLASL stat");
+  stat(s, 3.55, 3.45, 2.85, 1.5, "97.6%", "PCK@0.2 on 90 of 100 hand-labeled WLASL frames", C.background2, "WLASL stat");
   card(s, 6.6, 3.45, 2.9, 1.5, C.accent2, "Baseline card");
   s.addText([{ text: "Raw-frame baseline", options: { bold: true, fontSize: 16, breakLine: true } }, { text: "ImageNet ResNet-18 on pixels, then the same bi-GRU head", options: { fontSize: 14 } }],
     { x: 6.8, y: 3.52, w: 2.5, h: 1.36, color: C.text1, valign: "middle", margin: 0, isTextBox: true, objectName: "Baseline text" });
-  s.addNotes("(~60 s) Stage 1: ResNet-50 (ImageNet-initialised) plus three deconvolution layers produces 73 heatmaps (11 upper-body, 20 mouth, 21 per hand); the deconv keypoint head is trained from scratch on COCO-WholeBody, 140 epochs at 256x192. COCO val: PCK@0.1 95.2% overall (upper body 95.1, mouth 99.2, left hand 93.6, right hand 93.3), PCK@0.05 90.4%, NME 0.030. On our 100 hand-labeled WLASL frames (90 scored, error as a fraction of shoulder width) PCK@0.2 is 97.6% and PCK@0.1 is 71.7%. Stage 2 repairs points with confidence below 0.2. Stage 3 is a two-layer bi-GRU over 16 frames. Everything is trained on clean data only.");
+  s.addNotes("(~60 s) Stage 1: ResNet-50 (ImageNet-initialised) plus three deconvolution layers produces 73 heatmaps (11 upper-body, 20 mouth, 21 per hand); the deconv keypoint head is trained from scratch on COCO-WholeBody, 140 epochs at 256x192. COCO val: PCK@0.1 95.2% overall (upper body 95.1, mouth 99.2, left hand 93.6, right hand 93.3), PCK@0.05 90.4%, NME 0.030. On our 100 hand-labeled WLASL frames (90 scored, error as a fraction of shoulder width) PCK@0.2 is 97.6% and PCK@0.1 is 71.7%. Stage 2 adjusts every point and re-estimates its confidence (0.2 is only the loss weighting for low-confidence targets; the below-0.2 rule belongs to the interpolation baseline). Stage 3 is a two-layer bi-GRU over 16 frames. Everything is trained on clean data only.");
 }
 
 function stressSlide() {
@@ -335,7 +335,7 @@ function keypointAccSlide() {
   ], { x: 0.5, y: 1.3, w: 9, colW: [2.4, 1.2, 1.0, 0.9, 1.4, 1.1, 1.0], rowH: [0.62, 0.5, 0.5, 0.5], border: { type: "solid", pt: 0.75, color: "D3DCDD" }, valign: "middle", margin: [0, 0.1, 0, 0.1], objectName: "Keypoint accuracy table" });
   const pts = [
     ["RTMW is the most accurate, ", "Stage 1 is close behind (95.2 vs 96.5 PCK@0.1 on COCO). RTMW was trained on far more data."],
-    ["MediaPipe is far behind on COCO ", "because it misses the small hands there, and a miss counts. On signer-centred WLASL frames the gap is much smaller."],
+    ["MediaPipe is far behind on COCO, partly ", "because it misses the small hands there (a miss counts). On signer-centred WLASL frames the gap is much smaller."],
     ["The same order holds for signs: ", "RTMW > Stage 1 > MediaPipe in top-1."],
   ];
   s.addText(pts.flatMap(([a, b], i) => [{ text: a, options: { bold: true } }, { text: b, options: { breakLine: i < pts.length - 1 } }]),
@@ -369,7 +369,7 @@ function refinedSlide() {
     { text: "Blur, occlusion, clean: no change. ", options: { bold: true, breakLine: true } },
     { text: "Top-1 gains there are not explained by point positions.", options: {} },
   ], { x: 7.15, y: 1.35, w: 2.2, h: 3.3, fontSize: 13, color: C.background1, valign: "top", paraSpaceAfter: 6, margin: 0, isTextBox: true, objectName: "Reading text" });
-  note(s, "90 hand-labeled WLASL frames; error / shoulder width; truth = clean-frame label. One refiner checkpoint set. The synthetic-noise refiner changes nothing (within 0.002 NME).", 4.82, "Refined note");
+  note(s, "90 hand-labeled WLASL frames; error / shoulder width; truth = clean-frame label. One refiner checkpoint set. The synthetic-noise refiner changes nothing (within 0.003 NME). Refiners are from an earlier, smaller run.", 4.82, "Refined note");
   s.addNotes("(~50 s) Does the Stage 2 refiner actually move keypoints closer to the truth? Same protocol as before: 90 hand-labeled WLASL frames, error as a fraction of shoulder width, ground truth always the label on the clean frame; we damage the clip, run Stage 1, optionally refine, and read the labeled frame. Result: average NME over the 9 degraded conditions falls from 0.215 to 0.101 and PCK at 0.2 rises from 78.7 to 91.9 percent. All of that gain is on missing frames, where PCK at 0.2 returns to 94.8 percent at mild severity. Under blur and occlusion, and on clean frames, the refiner changes nothing, so its top-1 gains there are not explained by better point positions on this frame; possible reasons are the re-estimated confidence scores or other frames, untested. The synthetic-noise refiner (+Temporal) does nothing in any condition. Caveats: one checkpoint set, no error bars, 90 frames; missing-frame damage hits 25 to 75 percent of frames so the labeled frame is only sometimes blacked out. Source: report/results/refined/refined_pck_nme.md.");
 }
 
@@ -390,7 +390,7 @@ function finalResultsSlide() {
   const pts = [
     ["RTMW is the strongest extractor: ", `${g("clean", "RTMW").mean.toFixed(1)} clean, ${g("avg_9_degraded", "RTMW").mean.toFixed(1)} degraded average.`],
     ["Our refiner helps Stage 1: ", `+${(g("avg_9_degraded", PROPOSED).mean - g("avg_9_degraded", "Frame-only").mean).toFixed(1)} on the degraded average (95% interval +3.9 to +7.4); best on missing frames.`],
-    ["Proposed vs RTMW: ", "not separable on the degraded average (42.2 vs 43.9), ahead on missing frames, behind on clean."],
+    ["Proposed vs RTMW: ", "not separable on the degraded average (42.2 vs 43.9), ahead at severe missing frames, behind on clean."],
   ];
   s.addText(pts.flatMap(([a, b], i) => [{ text: a, options: { bold: true } }, { text: b, options: { breakLine: i < pts.length - 1 } }]),
     { x: 0.5, y: 4.2, w: 9, h: 0.95, fontSize: 12, color: C.text1, valign: "top", paraSpaceAfter: 2, margin: 0, isTextBox: true, objectName: "Result take-aways" });
@@ -486,7 +486,7 @@ function backupConfusion() {
   const s = pres.addSlide({ masterName: "LIGHT", ...SEC });
   s.addText("Backup: where errors land", { placeholder: "title" });
   s.addImage({ path: path.join(ROOT, "report/results/confusion_matrix_proposed.png"), x: 0.5, y: 1.25, w: 4.4, h: 3.85, altText: "Confusion matrix of the Proposed model on the clean test split: a clear diagonal with scattered single-clip errors" });
-  [["50.0%", "top-1 on 258 clean test clips"], ["17 / 19", "words always right / never right (2+ test clips)"], ["Spread out", "no single class dominates the errors"]].forEach(([big, small], i) => {
+  [["50.0%", "top-1, Proposed seed 0, 258 clean test clips"], ["17 / 19", "words always right / never right (2+ test clips)"], ["Spread out", "no single class dominates the errors"]].forEach(([big, small], i) => {
     const y = 1.3 + i * 1.0;
     card(s, 5.2, y, 4.3, 0.88, C.background2, `Err ${i + 1}`);
     s.addText(big, { x: 5.35, y: y + 0.04, w: 1.75, h: 0.8, fontSize: 24, bold: true, color: C.text2, margin: 0, valign: "middle", isTextBox: true, objectName: `Err ${i + 1} value` });
@@ -504,7 +504,7 @@ function backupStage1() {
   s.addChart(pres.charts.BAR, [{ name: "PCK@0.1", labels: ["Upper body", "Mouth", "Left hand", "Right hand"], values: [95.1, 99.2, 93.6, 93.3] }], {
     x: 0.5, y: 1.6, w: 9, h: 3.2, barDir: "col", chartColors: [H.accent1], showLegend: false, showTitle: false,
     showValue: true, dataLabelPosition: "outEnd", dataLabelFormatCode: "0.0", dataLabelFontSize: 12, dataLabelColor: H.dk1, dataLabelFontFace: "+mn-lt",
-    catAxisLabelFontSize: 12, catAxisLabelColor: H.dk1, catAxisLabelFontFace: "+mn-lt", valAxisHidden: true, valAxisMinVal: 0, valAxisMaxVal: 110,
+    catAxisLabelFontSize: 12, catAxisLabelColor: H.dk1, catAxisLabelFontFace: "+mn-lt", valAxisHidden: true, valAxisMinVal: 0, valAxisMaxVal: 105,
     valGridLine: { style: "none" }, catGridLine: { style: "none" }, barGapWidthPct: 80,
   });
   note(s, "ResNet-50 (ImageNet init) + 3 deconv layers, 73 heatmaps, 140 epochs, 256×192 input. PCK@0.05 90.4%, NME 0.030.", 4.85, "Stage 1 note");
