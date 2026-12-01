@@ -27,12 +27,13 @@ import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[1]
-for _sub in ("models/keypoints", "models/refinement", "models/recognition", "data/wlasl"):
+for _sub in ("models/keypoints", "models/refinement", "models/recognition", "data/wlasl", "data/degradation"):
     _p = str(ROOT / _sub)
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
 from classifier import SignClassifier  # noqa: E402
+from degrade import SEVERITIES, degrade_clip  # noqa: E402
 from keypoint_sequences import FEATURES_PER_FRAME, normalize_keypoints  # noqa: E402
 from keypoint_spec import GROUP_SLICES  # noqa: E402
 from refiner import TemporalRefiner  # noqa: E402
@@ -56,6 +57,8 @@ PRIMARY_MODEL = "Proposed (+Temporal & robust training)"
 
 CONDITIONS = ["clean"] + [f"{d}_{s}" for d in ("occlusion", "blur", "missing")
                           for s in ("mild", "moderate", "severe")]
+DAMAGE_TYPES = ("clean", "occlusion", "blur", "missing")
+DAMAGE_SEVERITIES = SEVERITIES
 
 CPU = torch.device("cpu")
 
@@ -259,11 +262,23 @@ def prepare_clip(frames_rgb: list[np.ndarray], crop: str = "auto", stage1=None,
 
 
 def recognize_frames(frames_rgb, stage1, recognizer: Recognizer, crop: str = "auto",
-                     bbox=None) -> dict:
-    """Full pipeline on raw frames. Returns clip, Stage 1 keypoints and per-model results."""
+                     bbox=None, damage: str = "clean", severity: str = "moderate",
+                     seed: int = 0) -> dict:
+    """Full pipeline on raw frames. Returns clip, Stage 1 keypoints and per-model results.
+
+    damage/severity apply the experiments' degradation (data/degradation/degrade.py) to the
+    cropped 224x224 clip before Stage 1, exactly as predict_wlasl.py does: the occluder sits on
+    the wrist found by Stage 1 on the clean clip. The clean result is kept for comparison.
+    """
     clip, box = prepare_clip(frames_rgb, crop=crop, stage1=stage1, bbox=bbox)
-    raw = stage1_keypoints(stage1, clip)
-    return {"clip": clip, "box": box, "stage1": raw, "models": recognizer.run(raw)}
+    clean = stage1_keypoints(stage1, clip)
+    if damage == "clean":
+        return {"clip": clip, "box": box, "stage1": clean, "models": recognizer.run(clean)}
+
+    damaged, hit = degrade_clip(clip, damage, severity, np.random.default_rng(seed), clean)
+    raw = stage1_keypoints(stage1, damaged)
+    return {"clip": damaged, "box": box, "stage1": raw, "models": recognizer.run(raw),
+            "damage": f"{damage}_{severity}", "hit": hit, "clean_models": recognizer.run(clean)}
 
 
 # --------------------------------------------------------------------------- #

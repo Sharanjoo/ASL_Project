@@ -21,7 +21,7 @@ import pandas as pd
 import streamlit as st
 
 from models.asl_pipeline import (
-    CONDITIONS, NUM_FRAMES, PRIMARY_MODEL, Recognizer, correction_per_frame,
+    CONDITIONS, DAMAGE_SEVERITIES, DAMAGE_TYPES, NUM_FRAMES, PRIMARY_MODEL, Recognizer, correction_per_frame,
     draw_keypoints, group_confidence, hand_motion, load_labels, load_stored_keypoints, missing_files,
     read_video_frames, recognize_frames, stored_clips,
 )
@@ -31,6 +31,9 @@ GROUP_NAMES = {"upper_body": "Upper body", "mouth": "Mouth",
                "left_hand": "Left hand", "right_hand": "Right hand"}
 SOURCES = ("WLASL test clip (stored keypoints)", "Upload a video", "Webcam recording")
 CROP_LABELS = {"auto": "Auto signer crop (recommended)", "letterbox": "Whole frame (letterbox)"}
+DAMAGE_LABELS = {"clean": "None (clean)", "occlusion": "Occlusion (gray square over one hand)",
+                 "blur": "Motion blur", "missing": "Missing frames (black)"}
+SEVERITY_HELP = "Mild / moderate / severe hit 25% / 50% / 75% of the 16 frames, as in the experiments."
 
 
 @st.cache_resource(show_spinner="Loading Stage 2 refiners and Stage 3 classifiers...")
@@ -44,10 +47,25 @@ def _npy_bytes(arr: np.ndarray) -> bytes:
     return buf.getvalue()
 
 
-def _run_on_frames(frames_rgb, load_stage1, lock, crop, source_label):
+def _damage_controls(key: str) -> tuple[str, str]:
+    """Degradation picker for video inputs: the same damage as the experiments, applied before Stage 1."""
+    col_type, col_sev = st.columns([2, 1])
+    damage = col_type.selectbox("Add damage", DAMAGE_TYPES, format_func=DAMAGE_LABELS.get,
+                                key=f"wr_damage_{key}",
+                                help="Damages the 16 cropped frames before Stage 1, with the code used "
+                                     "in the experiments. The clean result is shown alongside.")
+    severity = col_sev.selectbox("Severity", DAMAGE_SEVERITIES, index=1, key=f"wr_severity_{key}",
+                                 disabled=damage == "clean", help=SEVERITY_HELP)
+    return damage, severity
+
+
+def _run_on_frames(frames_rgb, load_stage1, lock, crop, source_label, damage="clean", severity="moderate"):
     stage1 = load_stage1()
     with (lock or nullcontext()):
-        result = recognize_frames(frames_rgb, stage1, load_recognizer(), crop=crop)
+        result = recognize_frames(frames_rgb, stage1, load_recognizer(), crop=crop,
+                                  damage=damage, severity=severity)
+    if damage != "clean":
+        source_label = f"{source_label} ({damage}, {severity})"
     result.update(truth=None, source=source_label)
     st.session_state[RESULT_KEY] = result
 
@@ -81,6 +99,7 @@ def render_word_recognition(load_stage1, stage1_available: bool, inference_lock=
                             horizontal=True, key="wr_crop_upload",
                             help="The models were trained on square crops centred on the signer. "
                                  "Auto runs Stage 1 once on the full frames to find the signer.")
+            damage, severity = _damage_controls("upload")
             if uploaded is not None and st.button("Recognize sign", type="primary", key="wr_go_upload"):
                 suffix = os.path.splitext(uploaded.name)[1] or ".mp4"
                 with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
@@ -89,7 +108,8 @@ def render_word_recognition(load_stage1, stage1_available: bool, inference_lock=
                 try:
                     with st.spinner("Running Stages 1–3..."):
                         frames = read_video_frames(path, NUM_FRAMES)
-                        _run_on_frames(frames, load_stage1, inference_lock, crop, uploaded.name)
+                        _run_on_frames(frames, load_stage1, inference_lock, crop, uploaded.name,
+                                       damage, severity)
                 except Exception as exc:
                     st.error(f"Could not process the video: {exc}")
                 finally:
@@ -106,11 +126,13 @@ def render_word_recognition(load_stage1, stage1_available: bool, inference_lock=
                        f"{NUM_FRAMES} evenly spaced frames will be used.")
             crop = st.radio("Signer crop", list(CROP_LABELS), format_func=CROP_LABELS.get,
                             horizontal=True, key="wr_crop_webcam")
+            damage, severity = _damage_controls("webcam")
             if st.button("Recognize recording", type="primary", key="wr_go_webcam"):
                 frames = [cv2.cvtColor(f, cv2.COLOR_BGR2RGB) for f in clip["frames"]]
                 try:
                     with st.spinner("Running Stages 1–3..."):
-                        _run_on_frames(frames, load_stage1, inference_lock, crop, "webcam recording")
+                        _run_on_frames(frames, load_stage1, inference_lock, crop, "webcam recording",
+                                       damage, severity)
                 except Exception as exc:
                     st.error(f"Could not process the recording: {exc}")
 
@@ -176,8 +198,9 @@ def _show_result(res: dict) -> None:
         c3.metric("True word", truth,
                   delta="correct" if word == truth else ("in top-5" if in_top5 else "missed"),
                   delta_color="normal" if word == truth else ("off" if in_top5 else "inverse"))
-    st.caption("Clean-test accuracy of the Proposed model in the original run: 32.3% top-1, "
-               "60.2% top-5 over 100 words, so check the top-5 list, not just the top word.")
+    st.caption("This demo uses models from a smaller training run (680 training clips): the Proposed model scores "
+               "32.3% top-1 and 60.2% top-5 on its 161 clean test clips, so check the top-5 list, not just the top "
+               "word. The report's results (48.8% top-1) come from the full run, whose checkpoints were not kept.")
 
     st.markdown("#### Top-5 words by model")
     cols = st.columns(len(models))
@@ -189,6 +212,9 @@ def _show_result(res: dict) -> None:
         df.index = range(1, len(df) + 1)
         col.markdown(f"**{name}**")
         col.dataframe(df, width="stretch")
+
+    if res.get("clean_models"):
+        _damage_comparison(res)
 
     _temporal_analysis(res)
     _frame_viewer(res)
@@ -204,6 +230,20 @@ def _show_result(res: dict) -> None:
         json.dumps({"source": res["source"], "true_word": truth,
                     "models": {n: o["top5"] for n, o in models.items()}}, indent=2),
         "predictions.json", "application/json", key="wr_dl_json")
+
+
+def _damage_comparison(res: dict) -> None:
+    """Same clip clean vs damaged: does each model keep its answer?"""
+    hit = res["hit"]
+    st.markdown("#### Clean vs damaged")
+    st.caption(f"Damage: {res['damage'].replace('_', ', ')}, on {int(hit.sum())} of {len(hit)} frames "
+               f"(frames {', '.join(str(i + 1) for i in np.flatnonzero(hit))}).")
+    rows = []
+    for name, damaged in res["models"].items():
+        (w_clean, p_clean), (w_dmg, p_dmg) = res["clean_models"][name]["top5"][0], damaged["top5"][0]
+        rows.append({"model": name, "clean": f"{w_clean} ({p_clean:.0%})", "damaged": f"{w_dmg} ({p_dmg:.0%})",
+                     "same answer": "yes" if w_clean == w_dmg else "no"})
+    st.dataframe(pd.DataFrame(rows).set_index("model"), width="stretch")
 
 
 def _temporal_analysis(res: dict) -> None:
@@ -250,8 +290,10 @@ def _frame_viewer(res: dict) -> None:
     t = st.slider("Frame", 1, raw.shape[0], 1, key="wr_frame") - 1
     min_score = st.slider("Minimum confidence to draw", 0.0, 1.0, 0.2, 0.05, key="wr_min_score")
     base = clip[t] if clip is not None else np.zeros((224, 224, 3), np.uint8)
+    hit = res.get("hit")
+    damaged_note = " (damaged)" if hit is not None and hit[t] else ""
     a, b = st.columns(2)
-    a.image(draw_keypoints(base, raw[t], min_score), caption=f"Stage 1 · frame {t + 1}",
+    a.image(draw_keypoints(base, raw[t], min_score), caption=f"Stage 1 · frame {t + 1}{damaged_note}",
             width="stretch")
     b.image(draw_keypoints(base, refined[t], min_score), caption=f"Stage 2 refined · frame {t + 1}",
             width="stretch")

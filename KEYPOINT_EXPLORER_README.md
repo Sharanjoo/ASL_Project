@@ -75,7 +75,7 @@ Check the Stage 2/3 setup with:
 python tools/check_stage23.py
 ```
 
-It scores all 161 test clips under all 10 conditions and must report **"Verdict: MATCHES the original run"** (clean: Proposed 32.3% top-1, Frame-only 30.4%).
+It scores all 161 test clips under all 10 conditions and must report **"Verdict: MATCHES the original run"** (clean: Proposed 32.3% top-1, Frame-only 30.4%). "Original run" here means the smaller training run in `runs/pipeline` that the app uses, not the full run behind the report's results (see Expected accuracy below).
 
 The file must be named **`best.pt`**, not `best.py`. The checkpoint is **not included in the GitHub commit** and must be obtained separately from an authorized teammate or trusted project storage. Do not commit large model weights to the repository without coordinating with the team.
 
@@ -211,6 +211,8 @@ Code: `word_recognition_tab.py` (UI) and `models/asl_pipeline.py` (pipeline). Fr
 - **Upload a video:** one sign per clip. 16 evenly spaced frames are taken from the whole clip.
 - **Webcam recording:** the last clip saved in the Live Camera tab.
 
+**Add damage (video inputs).** Optionally apply the experiments' occlusion, motion blur or missing frames (mild / moderate / severe = 25% / 50% / 75% of the 16 frames) to the cropped frames before Stage 1, using `data/degradation/degrade.py`. The result adds a **Clean vs damaged** table showing whether each model keeps its clean answer, and the frame viewer marks damaged frames.
+
 **Signer crop (video inputs).** The models were trained on 224×224 square crops centred on the WLASL signer box. *Auto* runs Stage 1 once on the full frames, builds a signer box from confident keypoints, then crops and runs Stage 1 again; *Whole frame* letterboxes instead.
 
 **Outputs**
@@ -225,7 +227,7 @@ Code: `word_recognition_tab.py` (UI) and `models/asl_pipeline.py` (pipeline). Fr
 - Downloads: Stage 1 and refined keypoints (`.npy`), predictions (`.json`).
 - The **"The 100 words it can recognize"** expander lists the vocabulary with a search box. Signs outside it are still mapped to the closest of the 100 words.
 
-**Expected accuracy.** On clean WLASL100 test clips the Proposed model scores 32.3% top-1 and 60.2% top-5, so read the top-5 list, not only the top word. Recordings of new signers, lighting and framing will usually score lower.
+**Expected accuracy.** The app uses models from a smaller training run (680 training clips, 161 test clips). On its clean test clips the Proposed model scores 32.3% top-1 and 60.2% top-5, so read the top-5 list, not only the top word. Recordings of new signers, lighting and framing will usually score lower. The report's results (Proposed 48.8% top-1 on 258 clean test clips, mean of 5 seeds) come from the full run, whose checkpoints were not kept.
 
 ## 4. COCO-WholeBody specification
 
@@ -284,7 +286,7 @@ The image, video-frame, saved NPY, confidence, selection, and JSON interactions 
 ## 7. Current limitations
 
 - **Fixed vocabulary:** Stage 3 knows only the 100 WLASL100 words; adding words requires new training data and retraining Stage 3.
-- **Modest accuracy:** 32.3% top-1 / 60.2% top-5 on clean WLASL100 test clips; lower on new signers and settings.
+- **Modest accuracy:** the app's models come from a smaller training run: 32.3% top-1 / 60.2% top-5 on its 161 clean test clips, lower on new signers and settings. The report's 48.8% top-1 comes from the full run, whose checkpoints were not kept.
 - **Rebuilt frame sampler:** `data/wlasl/sample_frames.py` was reconstructed from this README's description because the original was never committed. Verified with `tools/verify_sampler.py` on WLASL clip 69225: Stage 1 keypoints match the original run's (median error 0.0 px, mean 0.2 px over 990 points).
 - **Live word prediction is experimental:** it has no sign start/end detection (it only predicts while a hand is visible and moving), uses keypoints from the full camera frame rather than a re-run on the signer crop, and gets fewer than 16 real frames per window on a laptop CPU. Expect lower accuracy than recording a clip and using the Word Recognition tab.
 - **Fixed 73-point detector:** Additional landmarks can be selected for visualization/planning, but the current model does not produce them.
