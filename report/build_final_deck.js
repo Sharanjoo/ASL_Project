@@ -412,19 +412,20 @@ function demoSlide() {
   const s = pres.addSlide({ masterName: "LIGHT", ...SEC });
   s.addText("Live demo", { placeholder: "title" });
   const steps = [
-    ["Pick a clip", "A WLASL test clip, an uploaded video, or a webcam recording."],
-    ["Damage it", "Occlusion, motion blur or missing frames, mild to severe, as in the experiments."],
-    ["Run Stages 1 → 2 → 3", "Keypoints on the frames, the predicted word (top-5), and the models side by side."],
+    ["Annotated video", "Upload a WLASL test video; Stage 1 draws the 73 keypoints and we play it back."],
+    ["Live keypoints", "Stage 1 on the webcam in real time."],
+    ["Clean word", "Stages 1 → 2 → 3 on a clean clip: predicted word, top-5."],
+    ["Damaged word", "The same clip with occlusion, blur or missing frames, models side by side."],
   ];
   steps.forEach(([head, text], i) => {
-    const x = 0.5 + i * 3.05;
-    card(s, x, 1.45, 2.85, 2.15, i === 2 ? C.accent2 : C.background2, `Demo step ${i + 1}`);
+    const x = 0.5 + i * 2.3;
+    card(s, x, 1.45, 2.1, 2.3, i === 3 ? C.accent2 : C.background2, `Demo step ${i + 1}`);
     badge(s, x + 0.2, 1.65, i + 1, C.accent1, C.background1, `Demo step ${i + 1} badge`);
     s.addText([{ text: head, options: { bold: true, fontSize: 18, breakLine: true } }, { text, options: { fontSize: 14 } }],
-      { x: x + 0.2, y: 2.25, w: 2.45, h: 1.25, color: C.text1, valign: "top", paraSpaceAfter: 6, margin: 0, isTextBox: true, objectName: `Demo step ${i + 1} text` });
+      { x: x + 0.18, y: 2.25, w: 1.74, h: 1.4, color: C.text1, valign: "top", paraSpaceAfter: 6, margin: 0, isTextBox: true, objectName: `Demo step ${i + 1} text` });
   });
-  note(s, "Streamlit app in the repository: keypoint_explorer.py, Word Recognition tab.", 3.85, "Demo note");
-  s.addNotes("(3 min, live) Switch to the Streamlit app (keypoint_explorer.py, Word Recognition tab). Show one stored WLASL test clip clean, then the same clip with severe missing frames, and compare the configurations side by side. Return to the deck for the takeaways.");
+  note(s, "Streamlit app in the repository (keypoint_explorer.py): Image & Video, Live Camera and Word Recognition tabs.", 4.0, "Demo note");
+  s.addNotes("(3 min, live, Timothy) Streamlit app (keypoint_explorer.py). 1) Image & Video tab: upload a WLASL test video, run Stage 1 and play back the annotated version. 2) Live Camera tab: live keypoint extraction on the webcam. 3) Word Recognition tab: classify a clean clip (Stages 1-3, top-5). 4) Same clip with damage (e.g. severe missing frames), models side by side. About 45 s each. Then hand back to Siva for the takeaways.");
 }
 
 // ===== Team contributions (end of talk; each member says their own line) =====
