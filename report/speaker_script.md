@@ -76,7 +76,12 @@ The scripted words take about 7:50 at 150 words per minute. Pauses, pointing and
 > Now Timothy will show this live.
 
 **Slide 11: Live demo (Timothy, 3 min)**
-> (Timothy switches to the Streamlit app, Word Recognition tab: one stored test clip clean, then the same clip with severe missing frames, and compares the models side by side. Then hands back to Siva.)
+> (Timothy switches to the Streamlit app and shows four things, about 45 seconds each:
+> 1. Upload a WLASL test video and play back the version annotated with Stage 1 keypoints (Image & Video tab).
+> 2. Live keypoint extraction on the webcam (Live Camera tab).
+> 3. Word classification on a clean clip, with the top-5 words (Word Recognition tab).
+> 4. The same clip damaged, for example severe missing frames, with the models side by side.
+> Then hands back to Siva.)
 
 **Slide 12: Takeaways and limits (~50 s)**
 > To sum up. One: a keypoint extractor we trained ourselves is close to a prebuilt one trained on far more data, 95.2 versus 96.5 PCK. Two: better keypoints mean better sign recognition; both rank the extractors the same way. Three: a refiner trained on real damage repairs missing frames, cutting keypoint error roughly in half. And an open question: it also helps under blur and occlusion without moving the keypoints, and we don't yet know why.
