@@ -1,5 +1,5 @@
 // Builds report/final_deck.pptx from report/results/baselines/robustness_mean_std_all_top1.csv (see report/results/README.md to regenerate it).
-// 10-minute talk: 12 main slides (~50 s each) following the course rubric and the professor's midterm comments, then backup slides.
+// 9-minute talk (plus a 3-minute live demo): 11 main slides and a demo slide, following the course rubric and the professor's midterm comments, then backup slides.
 //   node report/build_final_deck.js     (NODE_PATH must contain pptxgenjs and jszip, e.g. npm install --prefix runs/tools pptxgenjs jszip, then NODE_PATH=runs/tools/node_modules;
 //    DECK_OUT=<file> writes somewhere other than report/final_deck.pptx; PPTX_SKILL_DIR points at the Claude pptx skill folder)
 const fs = require("fs");
@@ -127,7 +127,7 @@ function titleSlide() {
   chains.forEach((ch, i) => ch.forEach(([x, y], k) =>
     s.addShape(S.OVAL, { x: x - 0.07, y: y - 0.07, w: 0.14, h: 0.14, fill: { color: k === ch.length - 1 ? C.accent2 : C.accent1 }, line: { color: C.text1, width: 0.75 }, objectName: `joint ${i}.${k}` })));
   s.addShape(S.OVAL, { x: W[0] - 0.09, y: W[1] - 0.09, w: 0.18, h: 0.18, fill: { color: C.accent2 }, line: { color: C.text1, width: 0.75 }, objectName: "wrist joint" });
-  s.addNotes("(~10 s) Final presentation for Group 2. Flow: the problem, existing work and gaps, datasets and metrics (PCK and NME defined), how our architecture differs from the baselines, the pipeline and stress test, keypoint accuracy and sign recognition results, then takeaways. 10 minutes in total.");
+  s.addNotes("(~10 s) Final presentation for Group 2. Flow: the problem, datasets and metrics (PCK and NME defined), how our architecture differs from the baselines, the architecture and stress test, keypoint accuracy and sign recognition results, a 3-minute live demo, then takeaways. About 9 minutes of slides.");
 }
 
 function domainSlide() {
@@ -154,7 +154,7 @@ function domainSlide() {
 
 function existingSlide() {
   const s = pres.addSlide({ masterName: "LIGHT", ...SEC });
-  s.addText("Existing work and gaps", { placeholder: "title" });
+  s.addText("Backup: existing work and gaps", { placeholder: "title" });
   card(s, 0.5, 1.3, 4.4, 3.7, C.background2, "Existing card");
   s.addText("What exists", { x: 0.75, y: 1.4, w: 3.9, h: 0.4, fontSize: 20, bold: true, color: C.text2, margin: 0, isTextBox: true, objectName: "Existing heading" });
   const b = (lead, rest, last) => [{ text: lead, options: { bold: true, breakLine: false } }, { text: rest, options: { breakLine: !last } }];
@@ -171,7 +171,7 @@ function existingSlide() {
     badge(s, 5.35, y + 0.08, i + 1, C.text1, C.background1, `Gap ${i + 1} badge`);
     s.addText(t, { x: 5.95, y, w: 3.4, h: 0.85, fontSize: 14, color: C.text1, margin: 0, valign: "middle", isTextBox: true, objectName: `Gap ${i + 1} text` });
   });
-  s.addNotes("(~50 s) Source: Li et al., WLASL (WACV 2020). Appearance-based baselines are I3D and VGG-GRU; pose-based baselines are Pose-GRU and Pose-TGCN, which use 55 OpenPose keypoints (13 upper-body joints plus 21 per hand). OpenPose and MediaPipe are widely used prebuilt extractors. The gaps are our framing of what these baselines leave open: a fixed extractor, no mouth shape in the pose input, and results on clean video.");
+  s.addNotes("Source: Li et al., WLASL (WACV 2020). Appearance-based baselines are I3D and VGG-GRU; pose-based baselines are Pose-GRU and Pose-TGCN, which use 55 OpenPose keypoints (13 upper-body joints plus 21 per hand). OpenPose and MediaPipe are widely used prebuilt extractors. The gaps are our framing of what these baselines leave open: a fixed extractor, no mouth shape in the pose input, and results on clean video.");
 }
 
 function datasetsSlide() {
@@ -407,7 +407,27 @@ function finalResultsSlide() {
   s.addNotes("(~55 s) Top-1 on the 258 test clips, mean of 5 seeds, same Stage 3 recipe and same seeded damage for every extractor. RTMW is the strongest extractor: 53.8 clean and 43.9 on the degraded average, against 49.5 and 36.6 for our Stage 1 Frame-only. Our Proposed pipeline, Stage 1 plus the refiner trained on degraded frames, reaches 42.2 on the degraded average, a gain of 5.6 points over Frame-only with a 95 percent bootstrap interval of 3.9 to 7.4. Against RTMW it is not distinguishable on the average (interval minus 1.0 to plus 4.4 for RTMW minus Proposed), it is ahead under severe missing frames (29.5 vs 23.7) and behind on clean clips (48.8 vs 53.8). Note this compares a pipeline with a refiner to an extractor without one; the like-for-like extractor comparison is Frame-only vs MediaPipe vs RTMW. MediaPipe is the weakest and collapses under severe blur. The raw-frame CNN is below the keypoint models. Full table in the backup slides.");
 }
 
-// ===== 12. Takeaways and limits =====
+// ===== Live demo (3 minutes, outside the 9-minute slide budget) =====
+function demoSlide() {
+  const s = pres.addSlide({ masterName: "LIGHT", ...SEC });
+  s.addText("Live demo", { placeholder: "title" });
+  const steps = [
+    ["Pick a clip", "A WLASL test clip, an uploaded video, or a webcam recording."],
+    ["Damage it", "Occlusion, motion blur or missing frames, mild to severe, as in the experiments."],
+    ["Run Stages 1 → 2 → 3", "Keypoints on the frames, the predicted word (top-5), and the models side by side."],
+  ];
+  steps.forEach(([head, text], i) => {
+    const x = 0.5 + i * 3.05;
+    card(s, x, 1.45, 2.85, 2.15, i === 2 ? C.accent2 : C.background2, `Demo step ${i + 1}`);
+    badge(s, x + 0.2, 1.65, i + 1, C.accent1, C.background1, `Demo step ${i + 1} badge`);
+    s.addText([{ text: head, options: { bold: true, fontSize: 18, breakLine: true } }, { text, options: { fontSize: 14 } }],
+      { x: x + 0.2, y: 2.25, w: 2.45, h: 1.25, color: C.text1, valign: "top", paraSpaceAfter: 6, margin: 0, isTextBox: true, objectName: `Demo step ${i + 1} text` });
+  });
+  note(s, "Streamlit app in the repository: keypoint_explorer.py, Word Recognition tab.", 3.85, "Demo note");
+  s.addNotes("(3 min, live) Switch to the Streamlit app (keypoint_explorer.py, Word Recognition tab). Show one stored WLASL test clip clean, then the same clip with severe missing frames, and compare the configurations side by side. Return to the deck for the takeaways.");
+}
+
+// ===== Takeaways and limits =====
 function finalTakeawaySlide() {
   const s = pres.addSlide({ masterName: "LIGHT", ...SEC });
   s.addText("Takeaways and limits", { placeholder: "title" });
@@ -522,8 +542,8 @@ function backupStage1() {
 }
 
 
-titleSlide(); domainSlide(); existingSlide(); datasetsSlide(); metricsSlide(); archSlide(); pipelineSlide(); stressSlide(); keypointAccSlide(); refinedSlide(); finalResultsSlide(); finalTakeawaySlide();
-backupAllTable(); backupTuned(); backupLimits(); backupConfusion(); backupStage1();
+titleSlide(); domainSlide(); datasetsSlide(); metricsSlide(); archSlide(); pipelineSlide(); stressSlide(); keypointAccSlide(); refinedSlide(); finalResultsSlide(); demoSlide(); finalTakeawaySlide();
+backupAllTable(); backupTuned(); backupLimits(); backupConfusion(); backupStage1(); existingSlide();
 
 (async () => {
   await pres.writeFile({ fileName: OUT });
