@@ -6,7 +6,7 @@
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.16}
 \usepackage[hidelinks]{hyperref}
@@ -52,21 +52,48 @@ Our contributions are: (i) a learned 73-point extractor that includes the mouth,
 \subsection{Overview}
 Fig.~\ref{fig:pipeline} shows the pipeline. A clip is sampled to 16 evenly spaced frames of $224\times224$ pixels. Stage~1 maps each frame to 73 keypoints with scores, Stage~2 refines the sequence, and Stage~3 predicts one of 100 words. Each stage is trained on its own.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\begin{tikzpicture}[node distance=0.28cm, every node/.style={font=\scriptsize},
-box/.style={draw, rounded corners=1pt, minimum height=0.95cm, text width=1.15cm, align=center, inner sep=2pt},
-arr/.style={-{Stealth[length=1.6mm]}, thick}]
-\node[box] (a) {16 frames};
-\node[box, right=of a, fill=gray!15] (b) {Stage 1\\extractor\\73 pts};
-\node[box, right=of b, fill=gray!15] (c) {Stage 2\\refiner\\5-frame window};
-\node[box, right=of c, fill=gray!15] (d) {Stage 3\\bi-GRU};
-\node[box, right=of d] (e) {1 of 100 words};
-\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+\begin{tikzpicture}[every node/.style={font=\footnotesize},
+layer/.style={draw=gray!60, fill=white, rounded corners=1.5pt, minimum height=0.62cm, text width=3.75cm, align=center, inner sep=2pt},
+hot/.style={layer, fill=orange!25, draw=orange!70!black},
+io/.style={draw=gray!60, fill=gray!8, rounded corners=2pt, minimum height=3.2cm, text width=1.15cm, align=center},
+stage/.style={draw=teal!60!black, fill=teal!10, rounded corners=3pt, inner sep=5pt},
+arr/.style={-{Stealth[length=2mm]}, thick},
+sarr/.style={-{Stealth[length=1.3mm]}, gray!70},
+dims/.style={font=\scriptsize\itshape, text=gray!40!black}]
+% Stage 1
+\node[layer] (s1a) at (0,1.05) {ResNet-50 backbone (ImageNet init)};
+\node[layer, below=0.13cm of s1a] (s1b) {3 deconvolution layers};
+\node[layer, below=0.13cm of s1b] (s1c) {73 heatmaps (body 11, mouth 20, hands 42)};
+\node[layer, below=0.13cm of s1c] (s1d) {Peak $\to$ $(x, y, \text{score})$};
+% Stage 2
+\node[layer] (s2a) at (4.95,1.05) {Window of 5 frames, $t{-}2,\dots,t{+}2$};
+\node[layer, below=0.13cm of s2a] (s2b) {Transformer encoder\\2 layers, 4 heads, $d=256$};
+\node[layer, below=0.13cm of s2b] (s2c) {Correction $\Delta(x,y)$ + new score};
+\node[hot, below=0.13cm of s2c] (s2d) {Trained on keypoints from\\really degraded frames};
+% Stage 3
+\node[layer] (s3a) at (9.9,1.05) {Linear embedding (LayerNorm, ReLU)};
+\node[layer, below=0.13cm of s3a] (s3b) {bi-GRU, 2 layers, hidden 128};
+\node[layer, below=0.13cm of s3b] (s3c) {Mean + max pooling over time};
+\node[layer, below=0.13cm of s3c] (s3d) {Linear $\to$ 100 classes};
+\foreach \s in {1,2,3} {
+  \draw[sarr] (s\s a)--(s\s b); \draw[sarr] (s\s b)--(s\s c); \draw[sarr] (s\s c)--(s\s d);
+}
+\begin{scope}[on background layer]
+\node[stage, fit=(s1a)(s1d), label={[font=\footnotesize\bfseries, text=teal!40!black]above:Stage 1: keypoint extractor}] (S1) {};
+\node[stage, fit=(s2a)(s2d), label={[font=\footnotesize\bfseries, text=teal!40!black]above:Stage 2: temporal refiner}] (S2) {};
+\node[stage, fit=(s3a)(s3d), label={[font=\footnotesize\bfseries, text=teal!40!black]above:Stage 3: sign classifier}] (S3) {};
+\end{scope}
+\node[io, left=0.35cm of S1] (in) {\textbf{Video}\\16 frames\\$224{\times}224$};
+\node[io, right=0.35cm of S3] (out) {\textbf{Word}\\1 of 100};
+\draw[arr] (in)--(S1); \draw[arr] (S1)--(S2); \draw[arr] (S2)--(S3); \draw[arr] (S3)--(out);
+\node[draw=red!60!black, fill=red!6, rounded corners=2pt, font=\scriptsize, align=center, below=0.35cm of in] (deg) {Occlusion, blur,\\missing frames};
+\draw[arr, red!60!black] (deg)--(in);
 \end{tikzpicture}
-\caption{The three-stage pipeline. Degradations are applied to the frames before Stage~1.}
+\caption{Architecture. Stage~1 is learned on COCO-WholeBody (73 points, including the mouth), unlike the fixed OpenPose extractor (55 points, no mouth) used by Pose-GRU and Pose-TGCN. Stages~1 and~2 output $16\times73$ points with $(x, y, \text{score})$. Stage~2 corrects every point from its temporal context; the Proposed refiner (orange) is trained on keypoints from degraded frames. Degradations are applied to the frames before Stage~1. Each stage is trained on its own.}
 \label{fig:pipeline}
-\end{figure}
+\end{figure*}
 
 \subsection{Stage 1: keypoint extractor}
 An ImageNet-initialized ResNet-50 backbone is followed by three deconvolution layers and a $1\times1$ convolution that outputs one heatmap per keypoint at stride 4~\cite{xiao2018simple,he2016resnet}. The deconvolution head is trained from scratch. We predict 73 of the 133 COCO-WholeBody points: 11 upper-body points (nose, eyes, ears, shoulders, elbows, wrists), 20 mouth points (iBUG 48--67), and 21 points for each hand. The model takes a $256\times192$ person crop and is trained on COCO-WholeBody \texttt{train2017} for 140 epochs with Gaussian heatmap targets ($\sigma=2$), a visibility-weighted mean squared error, and scale, rotation and flip augmentation. Coordinates and a confidence score come from the heatmap maximum.
