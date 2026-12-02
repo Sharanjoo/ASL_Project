@@ -2,6 +2,7 @@
 \IEEEoverridecommandlockouts
 \usepackage{amsmath,amssymb}
 \usepackage{mathptmx}
+\usepackage[T1]{fontenc}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{array}
@@ -248,6 +249,18 @@ The main tables use one untuned Stage~3 for every extractor. We also tuned hidde
 
 \section{Conclusion}
 A keypoint extractor trained for signing reaches 95.2\% PCK@0.1 on COCO-WholeBody and is competitive with a stronger off-the-shelf model, while keypoint accuracy and sign accuracy rank the extractors consistently. A Stage~2 refiner trained on keypoints from really degraded frames repairs missing-frame damage (mean NME $0.215\to0.101$, with refiners trained on a 680-clip subset) and improves top-1 by 5.6 points on the degraded mean, whereas a refiner trained on synthetic noise does not. RTMW is the strongest extractor in our comparison, and classifier tuning lifts every extractor without changing the order. Open questions are why the refiner helps under blur and occlusion without moving the keypoints, whether it also helps a stronger extractor such as RTMW, and how results change on a signer-disjoint split. Code and result tables are at \url{https://github.com/Sharanjoo/ASL_Project}.
+
+\section*{Team Contributions}
+
+\noindent\textbf{Sharan Lourduraj:} the Stage~1 keypoint model and the Stage~3 classifier, the degradation and evaluation code, the WLASL hand labels and the NPU port.
+
+\noindent\textbf{Rohil Utture:} the baseline comparisons (MediaPipe, RTMW, raw-frame CNN), the five-seed robustness runs and bootstrap intervals, the refined-keypoint PCK/NME evaluation, the slides and this report.
+
+\noindent\textbf{Sri Prajeet Villyal:} data preparation (WLASL100 subset selection and video collection, 16-frame sampling, COCO-WholeBody annotation exploration).
+
+\noindent\textbf{Siva Surya Chandran:} the Stage~2 temporal refiner (Transformer over a five-frame window, trained on synthetic noise and on really degraded frames).
+
+\noindent\textbf{Timothy Song:} the Streamlit demo application (keypoint explorer, Stage~1 integration, word recognition with damage options, live webcam prediction).
 
 \begin{thebibliography}{99}
 \bibitem{li2020wlasl} D.~Li, C.~Rodriguez Opazo, X.~Yu, and H.~Li, ``Word-level deep sign language recognition from video: A new large-scale dataset and methods comparison,'' in \emph{Proc. IEEE/CVF Winter Conf. Applications of Computer Vision (WACV)}, 2020, pp. 1459--1469.

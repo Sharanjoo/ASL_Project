@@ -1,5 +1,5 @@
 // Builds report/final_deck.pptx from report/results/baselines/robustness_mean_std_all_top1.csv (see report/results/README.md to regenerate it).
-// 9-minute talk (plus a 3-minute live demo): 11 main slides and a demo slide, following the course rubric and the professor's midterm comments, then backup slides.
+// 9-minute talk (plus a 3-minute live demo): 12 main slides (including team contributions) and a demo slide, following the course rubric and the professor's midterm comments, then backup slides.
 //   node report/build_final_deck.js     (NODE_PATH must contain pptxgenjs and jszip, e.g. npm install --prefix runs/tools pptxgenjs jszip, then NODE_PATH=runs/tools/node_modules;
 //    DECK_OUT=<file> writes somewhere other than report/final_deck.pptx; PPTX_SKILL_DIR points at the Claude pptx skill folder)
 const fs = require("fs");
@@ -427,6 +427,27 @@ function demoSlide() {
   s.addNotes("(3 min, live) Switch to the Streamlit app (keypoint_explorer.py, Word Recognition tab). Show one stored WLASL test clip clean, then the same clip with severe missing frames, and compare the configurations side by side. Return to the deck for the takeaways.");
 }
 
+// ===== Team contributions (end of talk; each member says their own line) =====
+const CONTRIB = [
+  ["Sharan", "Stage 1 keypoint model and Stage 3 classifier; degradation and evaluation code; WLASL hand labels; NPU port."],
+  ["Rohil", "Baseline comparisons (MediaPipe, RTMW, raw-frame CNN), five-seed robustness runs and bootstrap intervals, refined-keypoint PCK/NME, slides and report."],
+  ["Prajeet", "Data preparation: WLASL100 subset selection and video collection, 16-frame sampling, COCO-WholeBody annotation exploration."],
+  ["Siva", "Stage 2 temporal refiner: the Transformer over a 5-frame window, trained on synthetic noise (+Temporal) and on really degraded frames (Proposed)."],
+  ["Timothy", "Streamlit demo app: keypoint explorer, Stage 1 integration, word recognition tab with damage options, live webcam prediction."],
+];
+function contributionsSlide() {
+  const s = pres.addSlide({ masterName: "LIGHT", ...SEC });
+  s.addText("Team contributions", { placeholder: "title" });
+  CONTRIB.forEach(([name, text], i) => {
+    const y = 1.25 + i * 0.74;
+    const todo = text.startsWith("[");
+    card(s, 0.5, y, 9, 0.64, todo ? C.accent2 : C.background2, `Contribution ${name}`);
+    s.addText(name, { x: 0.7, y, w: 1.4, h: 0.64, fontSize: 16, bold: true, color: C.text2, valign: "middle", margin: 0, isTextBox: true, objectName: `Contribution ${name} name` });
+    s.addText(text, { x: 2.1, y, w: 7.25, h: 0.64, fontSize: 13, color: C.text1, valign: "middle", margin: 0, isTextBox: true, objectName: `Contribution ${name} text` });
+  });
+  s.addNotes("(~20 s) Each member says their own line, in speaking order: Sharan, Rohil, Prajeet, Siva, Timothy. Then Siva: thank you, questions.");
+}
+
 // ===== Takeaways and limits =====
 function finalTakeawaySlide() {
   const s = pres.addSlide({ masterName: "LIGHT", ...SEC });
@@ -449,7 +470,7 @@ function finalTakeawaySlide() {
     { text: "A tuned classifier lifts every extractor (Frame-only 49.5 → 59.6 clean); the refiner pipeline was not tuned.", options: { breakLine: true } },
     { text: "RTMW stands in for OpenPose.", options: {} },
   ], { x: 6.45, y: 1.9, w: 2.85, h: 3.0, fontSize: 13, color: C.background1, valign: "top", paraSpaceAfter: 8, margin: 0, isTextBox: true, objectName: "Limits list" });
-  s.addNotes("(~50 s) Summary. One: a learned keypoint extractor is competitive, 95.2 percent PCK at 0.1 on COCO val against 96.5 for RTMW, which was trained on more data. Two: keypoint accuracy and sign accuracy rank the extractors the same way. Three: the refiner trained on really degraded frames repairs missing-frame damage, average NME 0.215 to 0.101 (refiners trained on a 680-clip subset), while a refiner trained on synthetic noise does nothing. Four: its top-1 gains under blur and occlusion are not explained by better keypoint positions on the labeled frame; that is an open question. Limits: a single trained Stage 1, a small test set, signers overlapping across the official splits. We also tuned the classifier on validation data (hidden size, dropout, learning rate): every extractor improves a lot, for example Frame-only 49.5 to 59.6 on clean clips and RTMW 53.8 to 62.2, and the order stays the same; the refiner pipeline was not tuned, so the claim is that the refiner helps Stage 1 under the same untuned recipe, not that it beats a tuned RTMW. RTMW stands in for OpenPose. Thank you; questions.");
+  s.addNotes("(~50 s) Summary. One: a learned keypoint extractor is competitive, 95.2 percent PCK at 0.1 on COCO val against 96.5 for RTMW, which was trained on more data. Two: keypoint accuracy and sign accuracy rank the extractors the same way. Three: the refiner trained on really degraded frames repairs missing-frame damage, average NME 0.215 to 0.101 (refiners trained on a 680-clip subset), while a refiner trained on synthetic noise does nothing. Four: its top-1 gains under blur and occlusion are not explained by better keypoint positions on the labeled frame; that is an open question. Limits: a single trained Stage 1, a small test set, signers overlapping across the official splits. We also tuned the classifier on validation data (hidden size, dropout, learning rate): every extractor improves a lot, for example Frame-only 49.5 to 59.6 on clean clips and RTMW 53.8 to 62.2, and the order stays the same; the refiner pipeline was not tuned, so the claim is that the refiner helps Stage 1 under the same untuned recipe, not that it beats a tuned RTMW. RTMW stands in for OpenPose. Then hand over to the team contributions slide.");
 }
 
 // ======================= BACKUP: results with all extractors =======================
@@ -542,7 +563,7 @@ function backupStage1() {
 }
 
 
-titleSlide(); domainSlide(); datasetsSlide(); metricsSlide(); archSlide(); pipelineSlide(); stressSlide(); keypointAccSlide(); refinedSlide(); finalResultsSlide(); demoSlide(); finalTakeawaySlide();
+titleSlide(); domainSlide(); datasetsSlide(); metricsSlide(); archSlide(); pipelineSlide(); stressSlide(); keypointAccSlide(); refinedSlide(); finalResultsSlide(); demoSlide(); finalTakeawaySlide(); contributionsSlide();
 backupAllTable(); backupTuned(); backupLimits(); backupConfusion(); backupStage1(); existingSlide();
 
 (async () => {
