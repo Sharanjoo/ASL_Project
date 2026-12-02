@@ -27,7 +27,7 @@ Rebuild the deck (needs Node with `pptxgenjs` and `jszip` on `NODE_PATH`):
 node report/build_midsem_deck.js
 ```
 
-Rebuild the final deck (10-minute talk; uses `baselines/robustness_mean_std_all_top1.csv` and `refined/refined_pck_nme.json`):
+Rebuild the final deck (9 minutes of slides plus a 3-minute live demo; uses `baselines/robustness_mean_std_all_top1.csv` and `refined/refined_pck_nme.json`):
 
 ```bash
 npm install --prefix runs/tools pptxgenjs jszip
