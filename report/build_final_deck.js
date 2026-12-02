@@ -205,30 +205,40 @@ function datasetsSlide() {
 
 function pipelineSlide() {
   const s = pres.addSlide({ masterName: "LIGHT", ...SEC });
-  s.addText("Our approach: the pipeline", { placeholder: "title" });
-  const boxes = [
-    ["Video", "16 sampled frames", C.background2, C.text1, C.text2],
-    ["Stage 1", "Keypoint extractor, 73 points", C.accent1, C.background1, C.background2],
-    ["Stage 2", "Temporal refiner fixes weak points", C.accent1, C.background1, C.background2],
-    ["Stage 3", "bi-GRU classifier", C.accent1, C.background1, C.background2],
-    ["Word", "One of 100 signs", C.background2, C.text1, C.text2],
-  ];
-  const bw = 1.6, gap = 0.25, x0 = 0.5, y = 1.3, bh = 1.6;
-  boxes.forEach(([head, sub, fill, tc, sc], i) => {
-    const x = x0 + i * (bw + gap);
-    card(s, x, y, bw, bh, fill, `${head} box`);
-    s.addText(head, { x: x + 0.12, y: y + 0.12, w: bw - 0.24, h: 0.4, fontSize: 18, bold: true, color: tc, margin: 0, isTextBox: true, objectName: `${head} label` });
-    s.addText(sub, { x: x + 0.12, y: y + 0.6, w: bw - 0.24, h: 0.95, fontSize: 14, color: sc, valign: "top", margin: 0, isTextBox: true, objectName: `${head} detail` });
-    if (i < boxes.length - 1)
-      s.addShape(S.RIGHT_ARROW, { x: x + bw + 0.03, y: y + bh / 2 - 0.17, w: gap - 0.06, h: 0.34, fill: { color: C.accent2 }, line: { color: C.accent2, width: 0 }, objectName: `Arrow ${i + 1}` });
-  });
-  s.addText("Progress on Stage 1", { x: 0.5, y: 3.1, w: 5, h: 0.3, fontSize: 16, bold: true, color: C.text2, margin: 0, isTextBox: true, objectName: "Progress heading" });
-  stat(s, 0.5, 3.45, 2.85, 1.5, "95.2%", "PCK@0.1 on COCO val", C.background2, "COCO stat");
-  stat(s, 3.55, 3.45, 2.85, 1.5, "97.6%", "PCK@0.2 on 90 of 100 hand-labeled WLASL frames", C.background2, "WLASL stat");
-  card(s, 6.6, 3.45, 2.9, 1.5, C.accent2, "Baseline card");
-  s.addText([{ text: "Raw-frame baseline", options: { bold: true, fontSize: 16, breakLine: true } }, { text: "ImageNet ResNet-18 on pixels, then the same bi-GRU head", options: { fontSize: 14 } }],
-    { x: 6.8, y: 3.52, w: 2.5, h: 1.36, color: C.text1, valign: "middle", margin: 0, isTextBox: true, objectName: "Baseline text" });
-  s.addNotes("(~60 s) Stage 1: ResNet-50 (ImageNet-initialised) plus three deconvolution layers produces 73 heatmaps (11 upper-body, 20 mouth, 21 per hand); the deconv keypoint head is trained from scratch on COCO-WholeBody, 140 epochs at 256x192. COCO val: PCK@0.1 95.2% overall (upper body 95.1, mouth 99.2, left hand 93.6, right hand 93.3), PCK@0.05 90.4%, NME 0.030. On our 100 hand-labeled WLASL frames (90 scored, error as a fraction of shoulder width) PCK@0.2 is 97.6% and PCK@0.1 is 71.7%. Stage 2 adjusts every point and re-estimates its confidence (0.2 is only the loss weighting for low-confidence targets; the below-0.2 rule belongs to the interpolation baseline). Stage 3 is a two-layer bi-GRU over 16 frames. Everything is trained on clean data only.");
+  s.addText("Our architecture", { placeholder: "title" });
+  const y = 1.2, h = 2.95, gap = 0.2, ioW = 0.95, stW = 2.1;
+  const arrow = (x, name) => s.addShape(S.RIGHT_ARROW, { x: x + 0.02, y: y + h / 2 - 0.15, w: gap - 0.04, h: 0.3, fill: { color: C.accent2 }, line: { color: C.accent2, width: 0 }, objectName: name });
+  const io = (x, head, sub, name) => {
+    card(s, x, y, ioW, h, C.background2, name);
+    s.addText([{ text: head, options: { bold: true, fontSize: 16, color: C.text2, breakLine: true } }, { text: sub, options: { fontSize: 12, color: C.text1 } }],
+      { x: x + 0.08, y, w: ioW - 0.16, h, align: "center", valign: "middle", margin: 0, isTextBox: true, objectName: name + " text" });
+  };
+  const stage = (x, head, layers, out, name) => {
+    card(s, x, y, stW, h, C.accent1, name);
+    s.addText(head, { x: x + 0.1, y: y + 0.06, w: stW - 0.2, h: 0.45, fontSize: 14, bold: true, color: C.background1, valign: "middle", margin: 0, isTextBox: true, objectName: name + " heading" });
+    layers.forEach(([txt, hot], i) => {
+      const by = y + 0.56 + i * 0.5;
+      s.addShape(S.ROUNDED_RECTANGLE, { x: x + 0.1, y: by, w: stW - 0.2, h: 0.42, fill: { color: hot ? C.accent2 : C.background1 }, line: { color: hot ? C.accent2 : C.background1, width: 0 }, rectRadius: 0.05, objectName: `${name} layer ${i + 1}` });
+      s.addText(txt, { x: x + 0.15, y: by, w: stW - 0.3, h: 0.42, fontSize: 11, color: C.text1, align: "center", valign: "middle", margin: 0, isTextBox: true, objectName: `${name} layer ${i + 1} text` });
+      if (i < layers.length - 1)
+        s.addShape(S.DOWN_ARROW, { x: x + stW / 2 - 0.05, y: by + 0.42, w: 0.1, h: 0.08, fill: { color: C.background2 }, line: { color: C.background2, width: 0 }, objectName: `${name} step ${i + 1}` });
+    });
+    s.addText(out, { x: x + 0.1, y: y + h - 0.36, w: stW - 0.2, h: 0.3, fontSize: 10, italic: true, color: C.background2, align: "center", valign: "middle", margin: 0, isTextBox: true, objectName: name + " output" });
+  };
+  let x = 0.5;
+  io(x, "Video", "16 sampled frames", "Input box"); arrow(x + ioW, "Arrow 1"); x += ioW + gap;
+  stage(x, "Stage 1 · keypoints", [["ResNet-50 (ImageNet init)"], ["3 deconv layers"], ["73 heatmaps: body 11, mouth 20, hands 42"], ["Peak → (x, y, score)"]], "out: 16 × 73 × (x, y, score)", "Stage 1"); arrow(x + stW, "Arrow 2"); x += stW + gap;
+  stage(x, "Stage 2 · refiner", [["5-frame window (t−2 … t+2)"], ["Transformer: 2 layers, 4 heads, d 256"], ["Correction Δ(x, y) + score"], ["Trained on really degraded frames", true]], "out: 16 × 73 × (x, y, score)", "Stage 2"); arrow(x + stW, "Arrow 3"); x += stW + gap;
+  stage(x, "Stage 3 · classifier", [["Linear embedding"], ["bi-GRU: 2 layers, hidden 128"], ["Mean + max pooling"], ["Linear → 100 classes"]], "out: word scores", "Stage 3"); arrow(x + stW, "Arrow 4"); x += stW + gap;
+  io(x, "Word", "1 of 100 signs", "Output box");
+  // callouts
+  card(s, 0.5, 4.3, 3.15, 0.85, C.background2, "Stress card");
+  s.addText([{ text: "Stress test: ", options: { bold: true } }, { text: "occlusion, blur and missing frames are applied to the video, before Stage 1.", options: {} }],
+    { x: 0.65, y: 4.3, w: 2.85, h: 0.85, fontSize: 12, color: C.text1, valign: "middle", margin: 0, isTextBox: true, objectName: "Stress text" });
+  card(s, 3.85, 4.3, 5.65, 0.85, C.accent2, "Difference card");
+  s.addText([{ text: "vs baselines: ", options: { bold: true } }, { text: "Pose-GRU / Pose-TGCN use a fixed OpenPose (55 points, no mouth); VGG-GRU / I3D learn from raw pixels. We learn the extractor (73 points with mouth) and repair keypoints over time.", options: {} }],
+    { x: 4.0, y: 4.3, w: 5.35, h: 0.85, fontSize: 12, color: C.text1, valign: "middle", margin: 0, isTextBox: true, objectName: "Difference text" });
+  s.addNotes("(~60 s) Stage 1: ResNet-50 (ImageNet-initialised) plus three deconvolution layers produces 73 heatmaps (11 upper-body, 20 mouth, 21 per hand); each point is the heatmap peak with its value as the confidence score. Trained on COCO-WholeBody, 140 epochs at 256x192. COCO val: PCK@0.1 95.2% overall, PCK@0.05 90.4%, NME 0.030. On 90 of 100 hand-labeled WLASL frames (error as a fraction of shoulder width) PCK@0.2 is 97.6% and PCK@0.1 is 71.7%. Stage 2 looks at a 5-frame window around each frame and predicts a correction to every point plus a new confidence; the Proposed refiner is trained on keypoints from really degraded frames. Stage 3: linear embedding, two-layer bi-GRU over 16 frames, mean and max pooling, linear layer to 100 classes. The raw-frame baseline swaps Stages 1-2 for an ImageNet ResNet-18 on pixels with the same GRU head. Classifiers are trained on clean data only.");
 }
 
 function stressSlide() {
