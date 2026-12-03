@@ -446,7 +446,7 @@ function contributionsSlide() {
     s.addText(name, { x: 0.7, y, w: 1.4, h: 0.64, fontSize: 16, bold: true, color: C.text2, valign: "middle", margin: 0, isTextBox: true, objectName: `Contribution ${name} name` });
     s.addText(text, { x: 2.1, y, w: 7.25, h: 0.64, fontSize: 13, color: C.text1, valign: "middle", margin: 0, isTextBox: true, objectName: `Contribution ${name} text` });
   });
-  s.addNotes("(~20 s) Each member says their own line, in speaking order: Sharan, Rohil, Prajeet, Siva, Timothy. Then Siva: thank you, questions.");
+  s.addNotes("(Shown, not spoken.) After Siva says \"Here's our contributions\", leave this slide up and go to questions. Each member should know their own line in case they are asked.");
 }
 
 // ===== Takeaways and limits =====
